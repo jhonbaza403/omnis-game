@@ -60,10 +60,7 @@ El token temporal de registro nunca debe guardarse en el repositorio ni comparti
 
 ## Variable de repositorio
 
-En **Settings → Secrets and variables → Actions → Variables**, define:
-
-- Nombre: `UE_ENGINE_ROOT`
-- Valor: `C:\Program Files\Epic Games\UE_5.8` (la carpeta que contiene `Engine/Build/Build.version`).
+El workflow detecta automáticamente `C:\Program Files\Epic Games\UE_5.8`, que es la ruta de esta instalación. La variable de repositorio `UE_ENGINE_ROOT` es opcional y solo debe configurarse cuando el runner use otra ruta.
 
 ## Gates del workflow
 

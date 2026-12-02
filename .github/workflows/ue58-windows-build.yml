@@ -68,7 +68,13 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           if ([string]::IsNullOrWhiteSpace($env:UE_ENGINE_ROOT)) {
-            throw "Set the repository variable UE_ENGINE_ROOT to the installed Unreal Engine 5.8.x root."
+            $defaultEngineRoot = Join-Path $env:ProgramFiles "Epic Games/UE_5.8"
+            if (Test-Path (Join-Path $defaultEngineRoot "Engine/Build/Build.version")) {
+              $env:UE_ENGINE_ROOT = $defaultEngineRoot
+              Write-Host "Using detected Unreal Engine installation: $env:UE_ENGINE_ROOT"
+            } else {
+              throw "Unreal Engine 5.8 was not found at $defaultEngineRoot. Set repository variable UE_ENGINE_ROOT to the actual installation root."
+            }
           }
           $versionFile = Join-Path $env:UE_ENGINE_ROOT "Engine/Build/Build.version"
           $ubt = Join-Path $env:UE_ENGINE_ROOT "Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.exe"
