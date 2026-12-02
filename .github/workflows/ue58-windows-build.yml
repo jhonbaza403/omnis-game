@@ -1,105 +1,201 @@
-name: OMNIS — Unreal Engine 5.8 Windows Build
+name: OMNIS — Unreal Engine 5.8 Windows Release Gate
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["audit/omnis-360-baseline"]
+    paths:
+      - "Source/**"
+      - "Plugins/**"
+      - "Config/**"
+      - "Content/Omnis/**"
+      - "Tools/Build/**"
+      - "Tools/Editor/**"
+      - "CI/Build/**"
+      - "CI/Tests/**"
+      - "CI/Quality/**"
+      - "CI/Release/**"
+      - "Docs/BUILD/**"
+      - ".clang-format"
+      - ".github/workflows/omnis-repository-validation.yml"
+      - ".github/workflows/omnis-ue58-native-build.yml"
+      - ".github/workflows/ue58-windows-build.yml"
+      - "Omnis.uproject"
 
 permissions:
   contents: read
 
 concurrency:
-  group: omnis-ue58-windows-build
+  group: omnis-ue58-win64-release-gate
   cancel-in-progress: false
 
 jobs:
-  build-win64:
-    name: Compile, cook and package Win64
-    # Requires a dedicated Windows self-hosted runner with Unreal Engine 5.8.x
-    # and Visual Studio 2022 C++ toolchain installed. No Unreal download on the
-    # developer's local PC and no GitHub-hosted runner is assumed.
+  win64-release-gate:
+    name: UE 5.8 UHT/UBT, world, automation, client/server package and smoke
     runs-on: [self-hosted, Windows, X64, omnis-ue58]
     timeout-minutes: 360
-
     env:
       PROJECT_FILE: Omnis.uproject
       BUILD_CONFIGURATION: Development
       BUILD_PLATFORM: Win64
+      RUN_ID: ${{ github.run_id }}
+      UE_ENGINE_ROOT: ${{ vars.UE_ENGINE_ROOT }}
 
     steps:
-      - name: Checkout repository (including Git LFS assets)
+      - name: Checkout repository with Git LFS assets
         uses: actions/checkout@v4
         with:
           lfs: true
           fetch-depth: 0
 
-      - name: Verify Git LFS materialization
+      - name: Verify Git LFS source meshes are hydrated
         shell: pwsh
         run: |
-          git lfs install
-          git lfs pull
-          if (git lfs ls-files | Select-String -Quiet '(^| )\*') {
-            throw "One or more Git LFS assets are not materialized on the runner."
+          $ErrorActionPreference = "Stop"
+          $sourceRoot = Join-Path $env:GITHUB_WORKSPACE "Content/Omnis/SourceAssets"
+          $objFiles = @(Get-ChildItem -Path $sourceRoot -Filter *.obj -File -Recurse)
+          if ($objFiles.Count -lt 63) { throw "Expected at least 63 OBJ source meshes; found $($objFiles.Count)." }
+          $pointers = @()
+          foreach ($file in $objFiles) {
+            $firstLine = Get-Content -LiteralPath $file.FullName -TotalCount 1
+            if ($firstLine -eq "version https://git-lfs.github.com/spec/v1") { $pointers += $file.FullName }
           }
+          if ($pointers.Count -gt 0) { throw "Git LFS pointers were not hydrated: $($pointers -join ', ')" }
+          "Verified $($objFiles.Count) hydrated OBJ source meshes."
 
-      - name: Validate Unreal Engine 5.8.x installation
+      - name: Validate Unreal Engine 5.8 and toolchain
         shell: pwsh
-        env:
-          UE_ENGINE_ROOT: ${{ vars.UE_ENGINE_ROOT }}
         run: |
           $ErrorActionPreference = "Stop"
           if ([string]::IsNullOrWhiteSpace($env:UE_ENGINE_ROOT)) {
-            throw "Configure the repository variable UE_ENGINE_ROOT on this runner, pointing to the installed Unreal Engine 5.8.x root."
+            $defaultEngineRoot = Join-Path $env:ProgramFiles "Epic Games/UE_5.8"
+            if (Test-Path (Join-Path $defaultEngineRoot "Engine/Build/Build.version")) {
+              $env:UE_ENGINE_ROOT = $defaultEngineRoot
+              Write-Host "Using detected Unreal Engine installation: $env:UE_ENGINE_ROOT"
+            } else {
+              throw "Unreal Engine 5.8 was not found at $defaultEngineRoot. Set repository variable UE_ENGINE_ROOT to the actual installation root."
+            }
           }
           $versionFile = Join-Path $env:UE_ENGINE_ROOT "Engine/Build/Build.version"
+          $ubt = Join-Path $env:UE_ENGINE_ROOT "Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.exe"
           $uat = Join-Path $env:UE_ENGINE_ROOT "Engine/Build/BatchFiles/RunUAT.bat"
-          if (!(Test-Path $versionFile)) { throw "Unreal Build.version not found: $versionFile" }
-          if (!(Test-Path $uat)) { throw "RunUAT.bat not found: $uat" }
-          $version = Get-Content $versionFile -Raw | ConvertFrom-Json
-          if ("$($version.MajorVersion).$($version.MinorVersion)" -ne "5.8") {
-            throw "Expected Unreal Engine 5.8.x; found $($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)."
+          $editor = Join-Path $env:UE_ENGINE_ROOT "Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
+          foreach ($required in @($versionFile,$ubt,$uat,$editor)) {
+            if (!(Test-Path $required)) { throw "Required Unreal tool not found: $required" }
           }
-          if (!(Test-Path $env:PROJECT_FILE)) { throw "Omnis.uproject is missing." }
+          $version = Get-Content -LiteralPath $versionFile -Raw | ConvertFrom-Json
+          if ("$($version.MajorVersion).$($version.MinorVersion)" -ne "5.8") {
+            throw "Expected Unreal 5.8.x; found $($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)."
+          }
+          if (!(Test-Path (Join-Path $env:GITHUB_WORKSPACE $env:PROJECT_FILE))) { throw "Omnis.uproject is missing." }
           "UE_ENGINE_ROOT=$env:UE_ENGINE_ROOT" >> $env:GITHUB_ENV
+          "Verified Unreal Engine $($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)."
 
-      - name: Run UnrealHeaderTool and compile Editor/Game targets
+      - name: Compile Editor, Game and Dedicated Server targets
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $ubt = Join-Path $env:UE_ENGINE_ROOT "Engine/Binaries/DotNET/UnrealBuildTool/UnrealBuildTool.exe"
-          if (!(Test-Path $ubt)) { throw "UnrealBuildTool.exe not found: $ubt" }
-          & $ubt OmnisEditor Win64 Development "-Project=$env:GITHUB_WORKSPACE\\$env:PROJECT_FILE" -WaitMutex -NoHotReload
-          if ($LASTEXITCODE -ne 0) { throw "UnrealBuildTool Editor compile failed with exit code $LASTEXITCODE." }
-          & $ubt Omnis Win64 Development "-Project=$env:GITHUB_WORKSPACE\\$env:PROJECT_FILE" -WaitMutex -NoHotReload
-          if ($LASTEXITCODE -ne 0) { throw "UnrealBuildTool Game compile failed with exit code $LASTEXITCODE." }
+          $project = Join-Path $env:GITHUB_WORKSPACE $env:PROJECT_FILE
+          foreach ($target in @("OmnisEditor","Omnis","OmnisServer")) {
+            & $ubt $target Win64 Development "-Project=$project" -WaitMutex -NoHotReload
+            if ($LASTEXITCODE -ne 0) { throw "UBT failed for $target (exit $LASTEXITCODE)." }
+          }
 
-      - name: Cook and package Windows executable
+      - name: Materialize and verify native OMNIS world
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $uat = Join-Path $env:UE_ENGINE_ROOT "Engine/Build/BatchFiles/RunUAT.bat"
-          $archive = Join-Path $env:GITHUB_WORKSPACE "Build/Omnis/Windows"
-          New-Item -ItemType Directory -Force -Path $archive | Out-Null
-          & $uat BuildCookRun "-project=$env:GITHUB_WORKSPACE\$env:PROJECT_FILE" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive "-archivedirectory=$archive" -utf8output
-          if ($LASTEXITCODE -ne 0) { throw "BuildCookRun failed with exit code $LASTEXITCODE." }
-          $exe = Get-ChildItem -Path $archive -Filter "Omnis.exe" -File -Recurse | Select-Object -First 1
-          if ($null -eq $exe) { throw "BuildCookRun returned success but Omnis.exe was not found in the archive." }
-          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
-          $manifest = [ordered]@{
-            product = "OMNIS"
-            engine = "Unreal Engine 5.8.x"
-            platform = "Win64"
-            configuration = "Development"
-            executable = $exe.FullName.Substring($archive.Length).TrimStart('\','/')
-            sha256 = $hash
-            commit = "${{ github.sha }}"
-            built_at_utc = (Get-Date).ToUniversalTime().ToString("o")
+          $root = $env:GITHUB_WORKSPACE
+          $map = Join-Path $root "Content/Omnis/Maps/Omnis_OpenWorld.umap"
+          $editor = Join-Path $env:UE_ENGINE_ROOT "Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
+          $script = Join-Path $root "Tools/Editor/MaterializeOmnisPremiumWorld.py"
+          if (!(Test-Path $map)) {
+            $log = Join-Path $root "Saved/Logs/omnis_world_materialization_$env:RUN_ID.log"
+            New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+            & $editor (Join-Path $root $env:PROJECT_FILE) -unattended -nop4 -nosplash -nullrhi "-ExecutePythonScript=$script" "-AbsLog=$log"
+            if ($LASTEXITCODE -ne 0) { throw "Unreal world materialization failed (exit $LASTEXITCODE). See $log" }
+          } else {
+            Write-Host "Existing native map preserved; no destructive regeneration."
           }
-          $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $archive "omnis-release-manifest.json") -Encoding utf8
-          "OMNIS_EXE=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          if (!(Test-Path $map) -or (Get-Item $map).Length -eq 0) { throw "Native .umap is missing or empty." }
+          $art = @(Get-ChildItem (Join-Path $root "Content/Omnis/Art") -Filter *.uasset -File -Recurse)
+          $materials = @(Get-ChildItem (Join-Path $root "Content/Omnis/Materials") -Filter *.uasset -File -Recurse)
+          if ($art.Count -lt 63) { throw "Expected at least 63 native art assets; found $($art.Count)." }
+          if ($materials.Count -lt 10) { throw "Expected at least 10 native material assets; found $($materials.Count)." }
+          "Native map verified; art assets=$($art.Count); materials=$($materials.Count)."
 
-      - name: Upload Windows build artifact
+      - name: Run native Unreal Automation suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & (Join-Path $env:GITHUB_WORKSPACE "CI/Tests/run_unreal_automation.ps1")
+
+      - name: Cook and package Win64 client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = $env:GITHUB_WORKSPACE
+          $uat = Join-Path $env:UE_ENGINE_ROOT "Engine/Build/BatchFiles/RunUAT.bat"
+          $archive = Join-Path $root "Build/Omnis/Windows/$env:RUN_ID"
+          if (Test-Path $archive) { throw "Refusing to overwrite existing client package: $archive" }
+          New-Item -ItemType Directory -Force -Path $archive | Out-Null
+          & $uat BuildCookRun "-project=$(Join-Path $root $env:PROJECT_FILE)" -noP4 -unattended -utf8output -build -cook -stage -package -archive -pak -platform=Win64 -clientconfig=Development "-map=/Game/Omnis/Maps/Omnis_OpenWorld" "-archivedirectory=$archive"
+          if ($LASTEXITCODE -ne 0) { throw "Win64 client BuildCookRun failed (exit $LASTEXITCODE)." }
+          $exe = Get-ChildItem -Path $archive -Filter Omnis.exe -File -Recurse | Select-Object -First 1
+          if ($null -eq $exe) { throw "Packaged Omnis.exe not found." }
+          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
+          [ordered]@{ product="OMNIS"; engine="Unreal Engine 5.8.x"; platform="Win64"; target="Client"; configuration="Development"; commit="${{ github.sha }}"; executable=$exe.FullName.Substring($archive.Length).TrimStart('\','/'); sha256=$hash; built_at_utc=(Get-Date).ToUniversalTime().ToString("o") } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $archive "omnis-release-manifest.json") -Encoding utf8
+
+      - name: Smoke test packaged Win64 client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & (Join-Path $env:GITHUB_WORKSPACE "CI/Tests/smoke_client.ps1")
+
+      - name: Cook and package Win64 dedicated server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = $env:GITHUB_WORKSPACE
+          $uat = Join-Path $env:UE_ENGINE_ROOT "Engine/Build/BatchFiles/RunUAT.bat"
+          $archive = Join-Path $root "Build/OmnisServer/Windows/$env:RUN_ID"
+          if (Test-Path $archive) { throw "Refusing to overwrite existing server package: $archive" }
+          New-Item -ItemType Directory -Force -Path $archive | Out-Null
+          & $uat BuildCookRun "-project=$(Join-Path $root $env:PROJECT_FILE)" -noP4 -unattended -utf8output -build -server -noclient -serverplatform=Win64 -serverconfig=Development -cook -stage -pak -archive "-map=/Game/Omnis/Maps/Omnis_OpenWorld" "-archivedirectory=$archive"
+          if ($LASTEXITCODE -ne 0) { throw "Win64 server BuildCookRun failed (exit $LASTEXITCODE)." }
+          $exe = Get-ChildItem -Path $archive -Filter OmnisServer.exe -File -Recurse | Select-Object -First 1
+          if ($null -eq $exe) { throw "Packaged OmnisServer.exe not found." }
+          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
+          [ordered]@{ product="OMNIS"; engine="Unreal Engine 5.8.x"; platform="Win64"; target="DedicatedServer"; configuration="Development"; commit="${{ github.sha }}"; executable=$exe.FullName.Substring($archive.Length).TrimStart('\','/'); sha256=$hash; built_at_utc=(Get-Date).ToUniversalTime().ToString("o") } |
+            ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $archive "omnis-server-manifest.json") -Encoding utf8
+
+      - name: Smoke test packaged dedicated server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & (Join-Path $env:GITHUB_WORKSPACE "CI/Tests/smoke_dedicated_server.ps1")
+
+      - name: Promote candidate atomically with automatic rollback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & (Join-Path $env:GITHUB_WORKSPACE "CI/Release/promote_candidate.ps1") -ClientPackage (Join-Path $env:GITHUB_WORKSPACE "Build/Omnis/Windows/$env:RUN_ID") -ServerPackage (Join-Path $env:GITHUB_WORKSPACE "Build/OmnisServer/Windows/$env:RUN_ID") -ReleaseRoot (Join-Path $env:GITHUB_WORKSPACE "Build/ReleaseChannel")
+
+      - name: Preserve build, world, test and release evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: omnis-win64-development
-          path: Build/Omnis/Windows/
-          if-no-files-found: error
-          retention-days: 14
+          name: omnis-ue58-win64-evidence-${{ github.run_id }}
+          path: |
+            Saved/Logs/
+            Saved/Automation/
+            Content/Omnis/Maps/
+            Content/Omnis/Art/
+            Content/Omnis/Materials/
+            Build/Omnis/Windows/
+            Build/OmnisServer/Windows/
+            Build/ReleaseChannel/
+          if-no-files-found: warn
+          retention-days: 30
