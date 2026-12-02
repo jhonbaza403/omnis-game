@@ -1,54 +1,54 @@
 # Flujo canónico de compilación — Unreal Engine 5.8
 
-Unreal Engine 5.8.x es el motor principal. Unity 6.3 se conserva en `UnityProject/` como proyecto secundario de referencia; no se deben duplicar allí las nuevas implementaciones de gameplay.
+Unreal Engine 5.8.x es el único motor de OMNIS.
 
 ## Entradas canónicas
 
-- Linux: `Tools/Build/build_omnis.sh`. Valida UE 5.8 y construye UHT, Editor, Game y Dedicated Server mediante UBT.
-- Windows: `Tools/Build/build_omnis_windows.ps1`. Es la única implementación Windows de compilación; construye Editor y Game y añade Server con `-IncludeServer`.
-- Compatibilidad: `Tools/Build/compile_omnis.ps1` conserva el nombre y los parámetros históricos, pero delega todo en `build_omnis_windows.ps1`. No contiene una segunda implementación UHT/UBT.
+- **Windows:** `Tools/Build/build_omnis_windows.ps1`. Construye Editor y Game; añade Dedicated Server con `-IncludeServer`.
+- **Linux:** `Tools/Build/build_omnis.sh`. Construye Editor, Game y Dedicated Server cuando el runner dispone de Unreal Engine 5.8.x.
+- **Compatibilidad:** `Tools/Build/compile_omnis.ps1` delega en el builder Windows canónico; no mantiene una segunda implementación UHT/UBT.
 
-UBT ejecuta UHT dentro del flujo normal de compilación. No se mantiene una secuencia Windows paralela que vuelva a invocar el mismo proceso.
+UBT ejecuta UHT dentro del flujo normal de compilación.
 
-## Preflight local de Windows
+## Preflight de Windows
 
-Antes de registrar un runner o compilar en Windows, ejecuta desde la raíz del repositorio:
+Desde la raíz del repositorio:
 
-    $env:UE_ENGINE_ROOT = "C:\Program Files\Epic Games\UE_5.8"
-    git lfs install
-    git lfs pull
-    pwsh -NoProfile -File Tools/Build/preflight_omnis_windows.ps1
+```powershell
+$env:UE_ENGINE_ROOT = "C:\Program Files\Epic Games\UE_5.8"
+git lfs install
+git lfs pull
+pwsh -NoProfile -File Tools/Build/preflight_omnis_windows.ps1
+```
 
-Usa la ruta real de tu motor. El script valida Unreal 5.8.x, UBT/UAT/Editor, Visual Studio 2022 con MSVC, los seis plugins propios y la hidratación de los 63 modelos OBJ. Es un preflight del entorno, no una compilación. Guarda un informe JSON en Saved/Logs/.
+El preflight comprueba Unreal 5.8.x, UBT/UAT/Editor, Visual Studio 2022 con MSVC, los seis plugins propios, Git LFS y la hidratación de las 63 mallas OBJ. Es una comprobación de entorno, no una compilación.
 
-Cuando el preflight pase, compila los tres targets:
+Cuando pase:
 
-    pwsh -NoProfile -File Tools/Build/build_omnis_windows.ps1 -IncludeServer
+```powershell
+pwsh -NoProfile -File Tools/Build/build_omnis_windows.ps1 -IncludeServer
+```
 
-Este paso produce la evidencia de compilación UBT; el cook/package y los smoke tests siguen siendo gates independientes del workflow Windows.
+Esto compila Editor, Game y Dedicated Server. Cook/package y smoke tests son gates independientes.
 
 ## Materialización protegida
 
-El mapa `Content/Omnis/Maps/Omnis_OpenWorld.umap` se crea solo cuando no existe. Las dos entradas Python comprueban la ausencia del mapa antes de importar o crear contenido. Las mallas nativas existentes se validan y conservan; los OBJ se importan con `replace_existing=False`.
+El mapa `Content/Omnis/Maps/Omnis_OpenWorld.umap` se crea solo cuando no existe. Las herramientas Python del editor preservan los mapas y assets nativos existentes; las fuentes OBJ se importan sin reemplazar recursos ya existentes.
 
-No se reemplazan automáticamente mapas ni assets revisados. Una migración de un mapa existente requiere un procedimiento separado, respaldado y revisado.
+No se reemplazan automáticamente mapas ni assets revisados. Una migración de un mapa existente requiere un procedimiento separado y respaldado.
 
 ## Certificación nativa
 
-El workflow manual `.github/workflows/omnis-ue58-native-build.yml` requiere un runner Linux autohospedado con etiquetas `self-hosted, linux, x64, omnis-ue58`, Unreal Engine 5.8.x y `UE_ENGINE_ROOT`.
+El workflow `.github/workflows/ue58-windows-build.yml` requiere un runner Windows autohospedado con etiquetas `self-hosted, Windows, X64, omnis-ue58`, Unreal Engine 5.8.x, Visual Studio 2022/MSVC y la variable `UE_ENGINE_ROOT`.
 
-Una ejecución completa debe superar, en el mismo SHA:
+Una ejecución completa debe superar en el mismo SHA:
+1. hidratación de los 63 OBJ desde Git LFS;
+2. preflight y versión del motor;
+3. UHT/UBT para Editor, Game y Dedicated Server;
+4. validación/materialización protegida del mapa y assets;
+5. Unreal Automation Tests;
+6. cook/package del cliente y servidor Win64;
+7. smoke tests de cliente y servidor;
+8. manifiestos SHA-256 y conservación de logs/artefactos.
 
-1. preflight y versión del motor;
-2. UHT/UBT para Editor, Game y Dedicated Server;
-3. validación o materialización protegida del mapa y assets nativos;
-4. Unreal Automation Tests;
-5. empaquetado del cliente Linux y del servidor dedicado;
-6. smoke test de arranque del cliente y del servidor;
-7. conservación de logs, reportes y paquetes como artefactos.
-
-Los directorios de paquetes son únicos por ejecución. Los scripts se niegan a sobrescribir una carpeta de salida existente.
-
-## Alcance de los resultados
-
-El workflow de validación estática no instala Unreal Engine y no sustituye el build nativo. Un resultado estático verde no certifica C++, UHT/UBT, importación de assets, Automation, empaquetado ni lanzamiento. No promover a `main` hasta obtener evidencia completa del workflow nativo en el commit candidato exacto.
+La CI estática no instala Unreal Engine y no sustituye el build nativo. No promover a `main` hasta obtener evidencia completa del workflow nativo en el commit candidato exacto.

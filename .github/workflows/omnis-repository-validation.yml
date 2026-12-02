@@ -18,9 +18,9 @@ concurrency:
 
 jobs:
   static-validation:
-    name: Static checks (no engine license required)
+    name: Static checks (no Unreal installation required)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,8 +37,11 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Run non-destructive Poka-Yoke guard and safe repairs
+      - name: Run non-destructive repository guard
         run: python CI/Quality/omnis_guard.py --fix-safe
+
+      - name: Validate Unreal Engine 5.8 project structure
+        run: python CI/Quality/validate_unreal_project.py
 
       - name: Install clang-format
         run: |
@@ -68,9 +71,6 @@ jobs:
 
       - name: Validate repository tests
         run: python -m unittest discover -s Tests -p 'test_*.py' -v
-
-      - name: Validate Unity project layout
-        run: sh CI/Unity/validate_project.sh
 
       - name: Validate Worker security tests
         run: npm run test:worker
@@ -124,7 +124,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash -n Cloudflare/configure_gitlab_oauth.sh
           bash -n Cloudflare/rotate_runner_delivery_secret.sh
           while IFS= read -r script; do
             bash -n "$script"

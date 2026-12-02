@@ -1,11 +1,11 @@
-# Repository text normalization
+# Normalización de texto
 * text=auto
 
 # Unreal Engine native binary assets
 *.uasset filter=lfs diff=lfs merge=lfs -text
 *.umap filter=lfs diff=lfs merge=lfs -text
 
-# Unity binary/source media assets
+# Source and media assets used by Unreal Engine
 *.fbx filter=lfs diff=lfs merge=lfs -text
 *.blend filter=lfs diff=lfs merge=lfs -text
 *.obj filter=lfs diff=lfs merge=lfs -text
@@ -36,17 +36,3 @@
 *.so filter=lfs diff=lfs merge=lfs -text
 *.dylib filter=lfs diff=lfs merge=lfs -text
 *.a filter=lfs diff=lfs merge=lfs -text
-*.unitypackage filter=lfs diff=lfs merge=lfs -text
-
-# Unity YAML assets remain normal Git text so diffs/merges stay useful.
-*.unity text
-*.prefab text
-*.asset text
-*.mat text
-*.anim text
-*.controller text
-*.meta text
-*.asmdef text
-*.shader text
-*.shadergraph text
-*.inputactions text
