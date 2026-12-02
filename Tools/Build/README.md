@@ -18,6 +18,8 @@ Desde la raíz del repositorio:
 $env:UE_ENGINE_ROOT = "C:\Program Files\Epic Games\UE_5.8"
 git lfs install
 git lfs pull
+# Si Git LFS devuelve 404, recupera primero los objetos desde las otras copias locales:
+pwsh -NoProfile -File Tools/Build/repair_omnis_lfs_windows.ps1
 pwsh -NoProfile -File Tools/Build/preflight_omnis_windows.ps1
 ```
 

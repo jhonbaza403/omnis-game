@@ -25,6 +25,8 @@ git lfs pull
 pwsh -NoProfile -File Tools/Build/preflight_omnis_windows.ps1
 ```
 
+Si git lfs pull devuelve 404, ejecuta primero `pwsh -NoProfile -File Tools/Build/repair_omnis_lfs_windows.ps1`. El reparador busca los objetos por SHA-256 en las copias locales LOCAL y WORK, los sube solo cuando coinciden exactamente con los OID requeridos por la rama oficial y verifica después la descarga. No restablece, limpia, cambia ni elimina las dos copias de origen. Si los objetos no existen en ninguna caché, informa los OID que faltan y se detiene.
+
 El preflight comprueba Unreal 5.8.x, UBT/UAT/Editor, Visual Studio 2022 con MSVC, los seis plugins propios, Git LFS y que las 63 mallas OBJ ya no sean punteros LFS.
 
 Cuando el preflight pase:
