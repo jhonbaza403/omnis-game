@@ -1,0 +1,78 @@
+name: OMNIS - Build Windows (UE 5.8)
+
+on:
+  push:
+    branches:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omnis-windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    # Requires a registered self-hosted Windows runner with Unreal Engine 5.8.4 installed.
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 360
+
+    env:
+      UE_ROOT: C:\Program Files\Epic Games\UE_5.8
+      PROJECT_FILE: ${{ github.workspace }}\Omnis.uproject
+      PACKAGE_DIR: ${{ github.workspace }}\Artifacts\Windows
+
+    steps:
+      - name: Checkout source (including Git LFS assets)
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 0
+
+      - name: Validate Unreal Engine and project
+        shell: pwsh
+        run: |
+          $uat = Join-Path $env:UE_ROOT "Engine\Build\BatchFiles\RunUAT.bat"
+          if (!(Test-Path $env:PROJECT_FILE)) {
+            throw "Project file not found: $env:PROJECT_FILE"
+          }
+          if (!(Test-Path $uat)) {
+            throw "RunUAT.bat not found: $uat. Install UE 5.8.4 on this runner or update UE_ROOT."
+          }
+          New-Item -ItemType Directory -Force -Path $env:PACKAGE_DIR | Out-Null
+          Write-Host "Project: $env:PROJECT_FILE"
+          Write-Host "Unreal Engine: $env:UE_ROOT"
+          Write-Host "Output: $env:PACKAGE_DIR"
+
+      - name: Build, cook, stage and package Win64 Development
+        shell: pwsh
+        run: |
+          $uat = Join-Path $env:UE_ROOT "Engine\Build\BatchFiles\RunUAT.bat"
+          & $uat BuildCookRun `
+            "-project=$env:PROJECT_FILE" `
+            -noP4 `
+            -unattended `
+            -utf8output `
+            -platform=Win64 `
+            -clientconfig=Development `
+            -build `
+            -cook `
+            -stage `
+            -pak `
+            -archive `
+            "-archivedirectory=$env:PACKAGE_DIR"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "RunUAT BuildCookRun failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Upload Windows build artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OMNIS-Win64-Development-${{ github.sha }}
+          path: Artifacts/Windows/
+          if-no-files-found: error
+          retention-days: 14
