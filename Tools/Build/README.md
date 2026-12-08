@@ -1,45 +1,56 @@
-# Unreal Engine 5.8 — build real
+# Flujo canónico de compilación — Unreal Engine 5.8
 
-El proyecto debe compilarse contra una instalación real de **Unreal Engine 5.8.x**. El runner compartido que ejecuta validaciones Python no contiene Unreal Engine, por lo que no debe usarse para la prueba C++/UHT/UBT.
+Unreal Engine 5.8.x es el único motor de OMNIS.
 
-## Pipeline de GitLab
+## Entradas canónicas
 
-El job `unreal_build` usa exclusivamente el tag:
-`unreal58-linux`
+- **Windows:** `Tools/Build/build_omnis_windows.ps1`. Construye Editor y Game; añade Dedicated Server con `-IncludeServer`.
+- **Linux:** `Tools/Build/build_omnis.sh`. Construye Editor, Game y Dedicated Server cuando el runner dispone de Unreal Engine 5.8.x.
+- **Compatibilidad:** `Tools/Build/compile_omnis.ps1` delega en el builder Windows canónico; no mantiene una segunda implementación UHT/UBT.
 
-La máquina del runner debe tener:
+UBT ejecuta UHT dentro del flujo normal de compilación.
 
-- Unreal Engine 5.8.x instalado de forma válida.
-- `UE_ENGINE_ROOT` definido en el entorno del runner, apuntando a la raíz que contiene `Engine/`.
-- `RunUBT.sh` ejecutable en `$UE_ENGINE_ROOT/Engine/Build/BatchFiles/`.
-- Toolchain C++ de Linux compatible con UE 5.8.
+## Preflight de Windows
 
-El job es **manual** y depende de `python_tests`. Si no existe un runner con el tag `unreal58-linux`, el job debe quedar pendiente y no ejecutarse en el runner genérico.
+Desde la raíz del repositorio:
 
-## Secuencia de build
+```powershell
+$env:UE_ENGINE_ROOT = "C:\Program Files\Epic Games\UE_5.8"
+git lfs install
+git lfs pull
+# Si Git LFS devuelve 404, recupera primero los objetos desde las otras copias locales:
+pwsh -NoProfile -File Tools/Build/repair_omnis_lfs_windows.ps1
+pwsh -NoProfile -File Tools/Build/preflight_omnis_windows.ps1
+```
 
-1. Comprueba que el motor sea 5.8.x.
-2. Ejecuta **UnrealHeaderTool** mediante el modo UHT de UBT para `OmnisEditor`.
-3. Verifica que UHT haya generado código de reflexión.
-4. Ejecuta **UBT + compilación + enlace** del target `OmnisEditor Linux Development`.
-5. Ejecuta **UBT + compilación + enlace** del target `Omnis Linux Development`.
-6. Comprueba que existan binarios/módulos de Omnis bajo `Binaries/`.
-7. Conserva `Saved/Logs/omnis_ue58_build.log` como artefacto del job.
+El preflight comprueba Unreal 5.8.x, UBT/UAT/Editor, Visual Studio 2022 con MSVC, los seis plugins propios, Git LFS y la hidratación de las 63 mallas OBJ. Es una comprobación de entorno, no una compilación.
 
-Epic documenta que UHT forma parte del flujo de compilación de Unreal y que UBT invoca UHT antes de compilar el código generado; los targets de proyecto se definen mediante `.Target.cs` y los módulos mediante `.Build.cs`.
-https://dev.epicgames.com/documentation/unreal-engine/unreal-header-tool-for-unreal-engine
-https://dev.epicgames.com/documentation/en-us/unreal-engine/compiling-game-projects-in-unreal-engine-using-cplusplus
+Cuando pase:
 
-## Ejecución local Windows
+```powershell
+pwsh -NoProfile -File Tools/Build/build_omnis_windows.ps1 -IncludeServer
+```
 
-Use:
-`Tools/Build/compile_omnis.ps1`
+Esto compila Editor, Game y Dedicated Server. Cook/package y smoke tests son gates independientes.
 
-Ejemplo:
-`.\Tools\Build\compile_omnis.ps1 -UnrealRoot "C:\Program Files\Epic Games\UE_5.8"`
+## Materialización protegida
 
-El script ejecuta UHT, luego UBT para Editor y Game. No declara una compilación exitosa hasta que los comandos reales de Unreal terminan con código 0.
+El mapa `Content/Omnis/Maps/Omnis_OpenWorld.umap` se crea solo cuando no existe. Las herramientas Python del editor preservan los mapas y assets nativos existentes; las fuentes OBJ se importan sin reemplazar recursos ya existentes.
 
-## Importante
+No se reemplazan automáticamente mapas ni assets revisados. Una migración de un mapa existente requiere un procedimiento separado y respaldado.
 
-No se deben crear mocks, migraciones ficticias, binarios falsos ni una imagen de contenedor que pretenda contener UE 5.8 sin una instalación válida del motor. Para un build real de proyecto C++, la máquina ejecutora debe disponer del motor y del toolchain correspondiente.
+## Certificación nativa
+
+El workflow `.github/workflows/ue58-windows-build.yml` requiere un runner Windows autohospedado con etiquetas `self-hosted, Windows, X64, omnis-ue58`, Unreal Engine 5.8.x, Visual Studio 2022/MSVC y la variable `UE_ENGINE_ROOT`.
+
+Una ejecución completa debe superar en el mismo SHA:
+1. hidratación de los 63 OBJ desde Git LFS;
+2. preflight y versión del motor;
+3. UHT/UBT para Editor, Game y Dedicated Server;
+4. validación/materialización protegida del mapa y assets;
+5. Unreal Automation Tests;
+6. cook/package del cliente y servidor Win64;
+7. smoke tests de cliente y servidor;
+8. manifiestos SHA-256 y conservación de logs/artefactos.
+
+La CI estática no instala Unreal Engine y no sustituye el build nativo. No promover a `main` hasta obtener evidencia completa del workflow nativo en el commit candidato exacto.

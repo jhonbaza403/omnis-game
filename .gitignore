@@ -1,4 +1,4 @@
-# Omnis / Unreal Engine generated
+# Unreal Engine generated files
 Binaries/
 DerivedDataCache/
 Intermediate/
@@ -28,32 +28,6 @@ TestResults/
 TestOutput/
 Coverage/
 coverage/
-
-# Unity generated data
-[Ll]ibrary/
-[Tt]emp/
-[Oo]bj/
-[Bb]uild/
-[Bb]uilds/
-[Ll]ogs/
-[Mm]emoryCaptures/
-[Uu]ser[Ss]ettings/
-*.csproj
-*.unityproj
-*.suo
-*.user
-*.userprefs
-*.pidb
-*.booproj
-*.svd
-*.pdb
-*.mdb
-*.opendb
-*.VC.db
-*.apk
-*.aab
-*.app
-# Keep Unity source assets and their .meta files tracked.
 
 # Tooling / OS
 .DS_Store

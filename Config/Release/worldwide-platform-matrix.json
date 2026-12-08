@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "product": "OMNIS: El Último Ciclo",
+  "engine": "Unreal Engine 5.8.x",
+  "release_channel": "worldwide",
+  "primary_source_repository": "jhonbaza403/omnis-game",
+  "required_destinations": [
+    {
+      "id": "windows-pc",
+      "platform": "PC Windows",
+      "build_target": "Win64",
+      "runner_label": "omnis-ue58",
+      "required_evidence": [
+        "uht_ubt",
+        "automation",
+        "cook_package",
+        "client_smoke",
+        "dedicated_server_smoke",
+        "performance_matrix",
+        "security_review",
+        "storefront_readiness"
+      ],
+      "external_approval": "storefront_publisher_review"
+    },
+    {
+      "id": "xbox-series-x",
+      "platform": "Xbox Series X",
+      "build_target": "XboxSeriesX",
+      "runner_label": "omnis-xbox-gdk",
+      "required_evidence": [
+        "partner_access",
+        "gdk_build",
+        "console_package",
+        "hardware_smoke",
+        "memory_performance",
+        "xbox_requirements",
+        "certification_result"
+      ],
+      "external_approval": "microsoft_partner_center_certification"
+    },
+    {
+      "id": "xbox-series-s",
+      "platform": "Xbox Series S",
+      "build_target": "XboxSeriesS",
+      "runner_label": "omnis-xbox-gdk",
+      "required_evidence": [
+        "partner_access",
+        "gdk_build",
+        "console_package",
+        "hardware_smoke",
+        "memory_performance",
+        "xbox_requirements",
+        "certification_result"
+      ],
+      "external_approval": "microsoft_partner_center_certification"
+    },
+    {
+      "id": "playstation-5",
+      "platform": "PlayStation 5",
+      "build_target": "PS5",
+      "runner_label": "omnis-ps5-sdk",
+      "required_evidence": [
+        "partner_access",
+        "epic_console_access",
+        "sdk_build",
+        "console_package",
+        "hardware_smoke",
+        "memory_performance",
+        "platform_requirements",
+        "certification_result"
+      ],
+      "external_approval": "sony_playstation_partners_certification"
+    },
+    {
+      "id": "xbox-cloud-gaming",
+      "platform": "Xbox Cloud Gaming",
+      "build_target": "service-validation",
+      "runner_label": "omnis-cloud-validation",
+      "required_evidence": [
+        "xbox_release_approved",
+        "cloud_service_onboarding",
+        "streaming_session",
+        "controller_input",
+        "latency_report",
+        "reconnect_test",
+        "save_resume_test"
+      ],
+      "external_approval": "microsoft_cloud_service_selection"
+    },
+    {
+      "id": "online-multiplayer",
+      "platform": "Online Multiplayer",
+      "build_target": "dedicated-server",
+      "runner_label": "omnis-online-validation",
+      "required_evidence": [
+        "server_build",
+        "session_matchmaking",
+        "authoritative_gameplay",
+        "cross_region_latency",
+        "disconnect_recovery",
+        "persistence_recovery",
+        "load_test",
+        "anti_cheat_review",
+        "incident_runbook"
+      ],
+      "external_approval": "production_service_owner_signoff"
+    },
+    {
+      "id": "cross-play",
+      "platform": "Cross-play",
+      "build_target": "integration-test",
+      "runner_label": "omnis-crossplay-validation",
+      "required_evidence": [
+        "identity_linking",
+        "platform_entitlements",
+        "party_invites",
+        "matchmaking_matrix",
+        "voice_policy",
+        "privacy_controls",
+        "platform_approval"
+      ],
+      "external_approval": "all_participating_platform_approvals"
+    },
+    {
+      "id": "cross-progression",
+      "platform": "Cross-progression",
+      "build_target": "integration-test",
+      "runner_label": "omnis-crossplay-validation",
+      "required_evidence": [
+        "account_linking",
+        "cloud_save_conflict_tests",
+        "entitlement_reconciliation",
+        "migration_rollback",
+        "privacy_consent",
+        "platform_approval"
+      ],
+      "external_approval": "all_participating_platform_approvals"
+    }
+  ],
+  "global_release_gates": [
+    "native_build_passed",
+    "world_content_materialized",
+    "automation_passed",
+    "performance_targets_passed",
+    "accessibility_review_passed",
+    "localization_review_passed",
+    "security_privacy_review_passed",
+    "online_load_and_recovery_passed",
+    "backup_restore_drill_passed",
+    "support_and_incident_readiness",
+    "legal_ratings_and_storefront_approval",
+    "release_manager_signoff"
+  ],
+  "policy": {
+    "default_status": "not_accredited",
+    "no_implicit_approval": true,
+    "require_commit_bound_evidence": true,
+    "require_sha256_for_packages": true,
+    "require_hardware_evidence_for_consoles": true,
+    "require_official_certification_evidence": true,
+    "block_global_release_if_any_required_destination_unapproved": true,
+    "never_store_platform_sdks_or_private_keys_in_repository": true
+  }
+}
