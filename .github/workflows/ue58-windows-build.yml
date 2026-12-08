@@ -3,7 +3,7 @@ name: OMNIS — Unreal Engine 5.8 Windows Release Gate
 on:
   workflow_dispatch:
   push:
-    branches: ["audit/omnis-360-baseline"]
+    branches: ["main"]
     paths:
       - "Source/**"
       - "Plugins/**"
@@ -90,6 +90,19 @@ jobs:
           if (!(Test-Path (Join-Path $env:GITHUB_WORKSPACE $env:PROJECT_FILE))) { throw "Omnis.uproject is missing." }
           "UE_ENGINE_ROOT=$env:UE_ENGINE_ROOT" >> $env:GITHUB_ENV
           "Verified Unreal Engine $($version.MajorVersion).$($version.MinorVersion).$($version.PatchVersion)."
+
+      - name: Verify Visual Studio 2022 C++ toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+          $vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
+          if (!(Test-Path $vswhere)) { throw "vswhere.exe was not found. Install Visual Studio 2022 or Build Tools with the C++ workload." }
+          $vsInstall = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ([string]::IsNullOrWhiteSpace($vsInstall)) { throw "Visual Studio 2022 C++ x64 toolchain is missing. Install Desktop development with C++ and MSVC x64/x86 build tools." }
+          $vcVars = Join-Path $vsInstall "VC/Auxiliary/Build/vcvars64.bat"
+          if (!(Test-Path $vcVars)) { throw "Visual Studio C++ environment script is missing: $vcVars" }
+          Write-Host "Visual Studio C++ toolchain verified: $vsInstall"
 
       - name: Compile Editor, Game and Dedicated Server targets
         shell: pwsh
