@@ -324,6 +324,13 @@ void UOmnisStreamingSubsystem::ReleaseRegion(FName RegionId)
     }
 }
 
+bool UOmnisStreamingSubsystem::IsRegionLoaded(FName RegionId) const
+{
+    // Backward-compatible alias: this reports completion of the registered
+    // World Partition streaming request, not existence of every regional asset.
+    return IsRegionStreamingComplete(RegionId);
+}
+
 bool UOmnisStreamingSubsystem::IsRegionStreamingComplete(FName RegionId) const
 {
     const TArray<TObjectPtr<AActor>>* SourceActors =
