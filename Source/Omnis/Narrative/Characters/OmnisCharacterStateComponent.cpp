@@ -54,6 +54,11 @@ void UOmnisCharacterStateComponent::SetRelationship(FName SubjectId, int32 Value
     }
 }
 
+int32 UOmnisCharacterStateComponent::GetRelationship(FName SubjectId) const
+{
+    return SubjectId.IsNone() ? 0 : Relationships.FindRef(SubjectId);
+}
+
 void UOmnisCharacterStateComponent::AdjustRelationship(FName SubjectId, int32 Delta)
 {
     if (!HasMutationAuthority())
